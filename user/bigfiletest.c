@@ -258,7 +258,7 @@ corrupt(char *argv[])
       fprintf(2, "Error reading fd_read %d bytes", (int)n_bytes_left);
       ret_code = 1;
       goto cleanup;
-    }  
+    }
   }
   if (n_bytes_left > 0) {
     if (read_exact(fd_write, buf, n_bytes_left) == -1) {
