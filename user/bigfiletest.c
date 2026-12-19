@@ -3,10 +3,6 @@
 #include "user/user.h"
 #include "kernel/stat.h"
 
-// bigfiletest create some.file 1024 1337
-// bigfiletest corrupt some.file 512 1337
-// create and corrupt params have the same meaning except argv[3] - size vs bias
-
 #define CHUNCK_SIZE 8192
 
 int
@@ -14,7 +10,8 @@ read_exact(int fd, char *buf, uint64 len)
 {
   uint64 total = 0;
   while (total < len) {
-    int to_read = (len - total > CHUNCK_SIZE) ? CHUNCK_SIZE : (int)(len - total);
+    int to_read =
+      (len - total > CHUNCK_SIZE) ? CHUNCK_SIZE : (int)(len - total);
     int n = read(fd, buf + total, to_read);
     if (n <= 0) {
       return -1;
@@ -116,8 +113,17 @@ check(char *argv[])
     close(fd);
     exit(1);
   }
-  if (st.size != atou64(argv[3])) {
-    fprintf(2, "Files do not match: different size!\n");
+  if (st.size < atou64(argv[3])) {
+    fprintf(
+      2,
+      "Files do not match: different size. Real size is less than expected!\n");
+    close(fd);
+    exit(1);
+  }
+  if (st.size > atou64(argv[3])) {
+    fprintf(
+      2,
+      "Files do not match: different size. Real size is bigger than expected!\n");
     close(fd);
     exit(1);
   }
@@ -166,7 +172,8 @@ check(char *argv[])
         if (read_buf[j] == gen_buf[j]) {
           was_read++;
         } else {
-          fprintf(2, "Files do not match: mismatch at %d!\n", (int)was_read);
+          fprintf(2, "Files do not match: mismatch at offset %d!\n",
+                  (int)was_read);
           free(read_buf);
           free(gen_buf);
           close(fd);
@@ -196,6 +203,21 @@ corrupt(char *argv[])
     exit(1);
   }
 
+  struct stat st;
+  if (fstat(fd_read, &st) < 0) {
+    fprintf(2, "Stats getting error!\n");
+    close(fd_read);
+    close(fd_write);
+    exit(1);
+  }
+  if (st.size < atou64(argv[3])) {
+    fprintf(
+      2,
+      "Files do not match: different size. Offset is bigger than file size!\n");
+    close(fd_read); 
+    close(fd_write);
+    exit(1);
+  }
   char *buf = malloc(CHUNCK_SIZE);
   if (buf == 0) {
     fprintf(2, "Can't allocate enough memory for buffer\n");
@@ -204,9 +226,9 @@ corrupt(char *argv[])
     exit(1);
   }
   uint64 bias = atou64(argv[3]);
-  uint64 n_chunks =  bias / CHUNCK_SIZE;
+  uint64 n_chunks = bias / CHUNCK_SIZE;
   uint64 n_bytes_left = bias % CHUNCK_SIZE;
- 
+
   for (uint64 i = 0; i < n_chunks; i++) {
     read_exact(fd_read, buf, CHUNCK_SIZE);
   }
@@ -239,9 +261,9 @@ corrupt(char *argv[])
     exit(1);
   }
 
-  printf("Corrupted %s at offset %d: 0x%x -> 0x%x\n",
-         argv[2], (int)bias, (uchar)~byte, (uchar)byte);
-  
+  printf("Corrupted %s at offset %d: 0x%x -> 0x%x\n", argv[2], (int)bias,
+         (uchar)~byte, (uchar)byte);
+
   free(buf);
   close(fd_read);
   close(fd_write);
@@ -250,23 +272,43 @@ corrupt(char *argv[])
 int
 main(int argc, char *argv[])
 {
-  if (argc < 5) {
-    fprintf(2, "Too few arguments!\n");
-    exit(1);
-  }
 
-  if (argc > 5) {
-    fprintf(2, "Too many arguments!\n");
-    exit(1);
-  }
+  if (!strcmp(argv[1], "create")) {
+    if (argc < 5) {
+      fprintf(2, "Too few arguments!\n");
+      exit(1);
+    }
 
-  if (!strcmp(argv[1], "create"))
+    if (argc > 5) {
+      fprintf(2, "Too many arguments!\n");
+      exit(1);
+    }
     create(argv);
-  else if (!strcmp(argv[1], "check"))
+  } else if (!strcmp(argv[1], "check")) {
+    if (argc < 5) {
+      fprintf(2, "Too few arguments!\n");
+      exit(1);
+    }
+
+    if (argc > 5) {
+      fprintf(2, "Too many arguments!\n");
+      exit(1);
+    }
     check(argv);
-  else if (!strcmp(argv[1], "corrupt"))
+  } else if (!strcmp(argv[1], "corrupt")) {
+    if (argc < 4) {
+      fprintf(2, "Too few arguments!\n");
+      exit(1);
+    }
+
+    if (argc > 4) {
+      fprintf(2, "Too many arguments!\n");
+      exit(1);
+    }
     corrupt(argv);
-  else
+  } else {
     fprintf(2, "Wrong mode!\n");
-  exit(1);
+    exit(1);
+  }
+  exit(0);
 }
