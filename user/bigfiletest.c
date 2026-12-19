@@ -6,6 +6,20 @@
 #define CHUNCK_SIZE 8192
 
 int
+write_all(int fd, char *buf, int n)
+{
+  int to_write = n;
+  while (to_write != 0) {
+    int res = write(fd, buf, to_write);
+    if (res == -1) {
+      return -1;
+    }
+    buf += res;
+    to_write -= res;
+  }
+  return n;
+}
+int
 read_exact(int fd, char *buf, uint64 len)
 {
   uint64 total = 0;
@@ -63,16 +77,16 @@ create(char *argv[])
   }
   uint64 written = 0;
   uint64 to_write = atou64(argv[3]);
+  char *buf = malloc(CHUNCK_SIZE);
   while (written < to_write) {
-    char *buf = malloc(CHUNCK_SIZE);
     for (int i = 0; i < CHUNCK_SIZE / 8; i++) {
       ((uint64 *)buf)[i] = rand64();
     }
     uint64 chunk = (to_write - written);
 
     if (chunk >= CHUNCK_SIZE) {
-      uint64 n = write(fd, buf, CHUNCK_SIZE);
-      if (n != CHUNCK_SIZE) {
+      int n = write_all(fd, buf, CHUNCK_SIZE);
+      if (n == -1) {
         fprintf(2, "Write error!\n");
         free(buf);
         close(fd);
@@ -80,8 +94,8 @@ create(char *argv[])
       }
       written += n;
     } else {
-      int n = write(fd, buf, chunk);
-      if (n != chunk) {
+      int n = write_all(fd, buf, chunk);
+      if (n == -1) {
         fprintf(2, "Write error!\n");
         free(buf);
         close(fd);
@@ -89,9 +103,8 @@ create(char *argv[])
       }
       written += n;
     }
-
-    free(buf);
   }
+  free(buf);
   fprintf(2, "File %s created succesfully!\n", argv[2]);
   close(fd);
 }
@@ -130,9 +143,9 @@ check(char *argv[])
 
   uint64 was_read = 0;
   uint64 to_read = atou64(argv[3]);
+  char *read_buf = malloc(CHUNCK_SIZE);
+  char *gen_buf = malloc(CHUNCK_SIZE);
   while (was_read < to_read) {
-    char *read_buf = malloc(CHUNCK_SIZE);
-    char *gen_buf = malloc(CHUNCK_SIZE);
     for (int i = 0; i < CHUNCK_SIZE / 8; i++) {
       ((uint64 *)gen_buf)[i] = rand64();
     }
@@ -181,10 +194,9 @@ check(char *argv[])
         }
       }
     }
-
-    free(gen_buf);
-    free(read_buf);
   }
+  free(gen_buf);
+  free(read_buf);
   fprintf(2, "File %s fully matches!\n", argv[2]);
   close(fd);
 }
@@ -193,7 +205,6 @@ void
 corrupt(char *argv[])
 {
   fprintf(2, "Entered corrupt mode\n");
-  srand64((atou64(argv[4])));
   int fd_read = open(argv[2], O_RDONLY);
   int fd_write = open(argv[2], O_RDWR);
   if (fd_read < 0 || fd_write < 0) {
@@ -214,7 +225,7 @@ corrupt(char *argv[])
     fprintf(
       2,
       "Files do not match: different size. Offset is bigger than file size!\n");
-    close(fd_read); 
+    close(fd_read);
     close(fd_write);
     exit(1);
   }
@@ -272,7 +283,10 @@ corrupt(char *argv[])
 int
 main(int argc, char *argv[])
 {
-
+  if (argc < 2) {
+    fprintf(2, "Too few arguments!\n");
+    exit(1);
+  }
   if (!strcmp(argv[1], "create")) {
     if (argc < 5) {
       fprintf(2, "Too few arguments!\n");
