@@ -231,7 +231,7 @@ corrupt(char *argv[])
   }
 
   byte = ~byte;
-  if (write(fd_read, &byte, 1) != 1) {
+  if (write(fd_write, &byte, 1) != 1) {
     fprintf(2, "Error writing byte\n");
     free(buf);
     close(fd_read);
