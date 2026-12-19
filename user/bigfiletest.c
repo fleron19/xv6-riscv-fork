@@ -67,18 +67,20 @@ create(char *argv[])
         exit(1);
       }
       written += n;
-    }
-    else {
-        for (int j = 0; j < chunk; j ++) {
-            int n = write(fd, buf[j], 1);
-            if (!n) {
-                
-            }
-        }
+    } else {
+      int n = write(fd, buf, chunk);
+      if (n != chunk) {
+        fprintf(2, "Write error!\n");
+        free(buf);
+        close(fd);
+        exit(1);
+      }
+      written += n;
     }
 
     free(buf);
   }
+  fprintf(2, "File %s created succesfully!\n", argv[2]);
   close(fd);
 }
 
