@@ -9,6 +9,21 @@
 
 #define CHUNCK_SIZE 8192
 
+int
+read_exact(int fd, char *buf, uint64 len)
+{
+  uint64 total = 0;
+  while (total < len) {
+    int to_read = (len - total > CHUNCK_SIZE) ? CHUNCK_SIZE : (int)(len - total);
+    int n = read(fd, buf + total, to_read);
+    if (n <= 0) {
+      return -1;
+    }
+    total += n;
+  }
+  return 0;
+}
+
 uint64
 atou64(const char *s)
 {
@@ -172,6 +187,64 @@ corrupt(char *argv[])
 {
   fprintf(2, "Entered corrupt mode\n");
   srand64((atou64(argv[4])));
+  int fd_read = open(argv[2], O_RDONLY);
+  int fd_write = open(argv[2], O_RDWR);
+  if (fd_read < 0 || fd_write < 0) {
+    fprintf(2, "Error opening file\n");
+    close(fd_read);
+    close(fd_write);
+    exit(1);
+  }
+
+  char *buf = malloc(CHUNCK_SIZE);
+  if (buf == 0) {
+    fprintf(2, "Can't allocate enough memory for buffer\n");
+    close(fd_read);
+    close(fd_write);
+    exit(1);
+  }
+  uint64 bias = atou64(argv[3]);
+  uint64 n_chunks =  bias / CHUNCK_SIZE;
+  uint64 n_bytes_left = bias % CHUNCK_SIZE;
+ 
+  for (uint64 i = 0; i < n_chunks; i++) {
+    read_exact(fd_read, buf, CHUNCK_SIZE);
+  }
+  for (uint64 i = 0; i < n_chunks; i++) {
+    read_exact(fd_write, buf, CHUNCK_SIZE);
+  }
+
+  if (n_bytes_left > 0) {
+    read_exact(fd_read, buf, n_bytes_left);
+  }
+  if (n_bytes_left > 0) {
+    read_exact(fd_write, buf, n_bytes_left);
+  }
+
+  char byte;
+  if (read(fd_read, &byte, 1) != 1) {
+    fprintf(2, "Error reading byte\n");
+    free(buf);
+    close(fd_read);
+    close(fd_write);
+    exit(1);
+  }
+
+  byte = ~byte;
+  if (write(fd_read, &byte, 1) != 1) {
+    fprintf(2, "Error writing byte\n");
+    free(buf);
+    close(fd_read);
+    close(fd_write);
+    exit(1);
+  }
+
+  printf("Corrupted %s at offset %d: 0x%x -> 0x%x\n",
+         argv[2], (int)bias, (uchar)~byte, (uchar)byte);
+  
+  free(buf);
+  close(fd_read);
+  close(fd_write);
 }
 
 int
