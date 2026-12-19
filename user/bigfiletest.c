@@ -1,6 +1,7 @@
 #include "kernel/types.h"
 #include "kernel/fcntl.h"
 #include "user/user.h"
+#include "kernel/stat.h"
 
 // bigfiletest create some.file 1024 1337
 // bigfiletest corrupt some.file 512 1337
@@ -45,8 +46,7 @@ create(char *argv[])
   unlink(argv[2]);
   fd = open(argv[2], O_CREATE | O_RDWR);
   if (fd < 0) {
-    fprintf(2, "File open!\n");
-    close(fd);
+    fprintf(2, "File open error!\n");
     exit(1);
   }
   uint64 written = 0;
@@ -87,8 +87,84 @@ create(char *argv[])
 void
 check(char *argv[])
 {
+  int fd;
   fprintf(2, "Entered check mode\n");
   srand64((atou64(argv[4])));
+  fd = open(argv[2], O_RDONLY);
+  if (fd < 0) {
+    fprintf(2, "File open error!\n");
+    exit(1);
+  }
+  struct stat st;
+  if (fstat(fd, &st) < 0) {
+    fprintf(2, "Stats getting error!\n");
+    close(fd);
+    exit(1);
+  }
+  if (st.size != atou64(argv[3])) {
+    fprintf(2, "Files do not match: different size!\n");
+    close(fd);
+    exit(1);
+  }
+
+  uint64 was_read = 0;
+  uint64 to_read = atou64(argv[3]);
+  while (was_read < to_read) {
+    char *read_buf = malloc(CHUNCK_SIZE);
+    char *gen_buf = malloc(CHUNCK_SIZE);
+    for (int i = 0; i < CHUNCK_SIZE / 8; i++) {
+      ((uint64 *)gen_buf)[i] = rand64();
+    }
+    uint64 chunk = (to_read - was_read);
+
+    if (chunk >= CHUNCK_SIZE) {
+      uint64 n = read(fd, read_buf, CHUNCK_SIZE);
+      if (n != CHUNCK_SIZE) {
+        fprintf(2, "Read error!\n");
+        free(read_buf);
+        free(gen_buf);
+        close(fd);
+        exit(1);
+      }
+      for (int j = 0; j < CHUNCK_SIZE; j++) {
+        if (read_buf[j] == gen_buf[j]) {
+          was_read++;
+        } else {
+          fprintf(2, "Files do not match: mismatch at %d!\n", (int)was_read);
+          free(read_buf);
+          free(gen_buf);
+          close(fd);
+          exit(1);
+        }
+      }
+    } else {
+      int n = read(fd, read_buf, chunk);
+      if (n != chunk) {
+        fprintf(2, "Read error!\n");
+        free(read_buf);
+        free(gen_buf);
+        close(fd);
+        exit(1);
+      }
+
+      for (int j = 0; j < chunk; j++) {
+        if (read_buf[j] == gen_buf[j]) {
+          was_read++;
+        } else {
+          fprintf(2, "Files do not match: mismatch at %d!\n", (int)was_read);
+          free(read_buf);
+          free(gen_buf);
+          close(fd);
+          exit(1);
+        }
+      }
+    }
+
+    free(gen_buf);
+    free(read_buf);
+  }
+  fprintf(2, "File %s fully matches!\n", argv[2]);
+  close(fd);
 }
 
 void
@@ -103,12 +179,12 @@ main(int argc, char *argv[])
 {
   if (argc < 5) {
     fprintf(2, "Too few arguments!\n");
-    exit(0);
+    exit(1);
   }
 
   if (argc > 5) {
     fprintf(2, "Too many arguments!\n");
-    exit(0);
+    exit(1);
   }
 
   if (!strcmp(argv[1], "create"))
@@ -119,5 +195,5 @@ main(int argc, char *argv[])
     corrupt(argv);
   else
     fprintf(2, "Wrong mode!\n");
-  exit(0);
+  exit(1);
 }
