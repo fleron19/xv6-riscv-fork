@@ -192,81 +192,93 @@ check(char *argv[])
 void
 corrupt(char *argv[])
 {
+  int ret_code = 0;
+  char *buf = 0;
   fprintf(2, "Entered corrupt mode\n");
   srand64((atou64(argv[4])));
   int fd_read = open(argv[2], O_RDONLY);
   int fd_write = open(argv[2], O_RDWR);
   if (fd_read < 0 || fd_write < 0) {
     fprintf(2, "Error opening file\n");
-    close(fd_read);
-    close(fd_write);
-    exit(1);
+    ret_code = 1;
+    goto cleanup;
   }
 
   struct stat st;
   if (fstat(fd_read, &st) < 0) {
     fprintf(2, "Stats getting error!\n");
-    close(fd_read);
-    close(fd_write);
-    exit(1);
+    ret_code = 1;
+    goto cleanup;
   }
   if (st.size < atou64(argv[3])) {
     fprintf(
       2,
       "Files do not match: different size. Offset is bigger than file size!\n");
-    close(fd_read); 
-    close(fd_write);
-    exit(1);
+    ret_code = 1;
+    goto cleanup;
   }
-  char *buf = malloc(CHUNCK_SIZE);
+  buf = malloc(CHUNCK_SIZE);
   if (buf == 0) {
     fprintf(2, "Can't allocate enough memory for buffer\n");
-    close(fd_read);
-    close(fd_write);
-    exit(1);
+    ret_code = 1;
+    goto cleanup;
   }
   uint64 bias = atou64(argv[3]);
   uint64 n_chunks = bias / CHUNCK_SIZE;
   uint64 n_bytes_left = bias % CHUNCK_SIZE;
 
   for (uint64 i = 0; i < n_chunks; i++) {
-    read_exact(fd_read, buf, CHUNCK_SIZE);
+    if (read_exact(fd_read, buf, CHUNCK_SIZE) == -1) {
+      fprintf(2, "Error reading fd_read %d bytes", (int)CHUNCK_SIZE);
+      ret_code = 1;
+      goto cleanup;
+    }
   }
   for (uint64 i = 0; i < n_chunks; i++) {
-    read_exact(fd_write, buf, CHUNCK_SIZE);
+    if (read_exact(fd_write, buf, CHUNCK_SIZE) == -1) {
+      fprintf(2, "Error reading fd_write %d bytes", (int)CHUNCK_SIZE);
+      ret_code = 1;
+      goto cleanup;
+    }
   }
 
   if (n_bytes_left > 0) {
-    read_exact(fd_read, buf, n_bytes_left);
+    if (read_exact(fd_read, buf, n_bytes_left) == -1) {
+      fprintf(2, "Error reading fd_read %d bytes", (int)n_bytes_left);
+      ret_code = 1;
+      goto cleanup;
+    }  
   }
   if (n_bytes_left > 0) {
-    read_exact(fd_write, buf, n_bytes_left);
+    if (read_exact(fd_write, buf, n_bytes_left) == -1) {
+      fprintf(2, "Error reading fd_write %d bytes", (int)n_bytes_left);
+      ret_code = 1;
+      goto cleanup;
+    }
   }
 
   char byte;
   if (read(fd_read, &byte, 1) != 1) {
     fprintf(2, "Error reading byte\n");
-    free(buf);
-    close(fd_read);
-    close(fd_write);
-    exit(1);
+    ret_code = 1;
+    goto cleanup;
   }
 
   byte = ~byte;
   if (write(fd_write, &byte, 1) != 1) {
     fprintf(2, "Error writing byte\n");
-    free(buf);
-    close(fd_read);
-    close(fd_write);
-    exit(1);
+    ret_code = 1;
+    goto cleanup;
   }
 
   printf("Corrupted %s at offset %d: 0x%x -> 0x%x\n", argv[2], (int)bias,
          (uchar)~byte, (uchar)byte);
 
+cleanup:
   free(buf);
   close(fd_read);
   close(fd_write);
+  exit(ret_code);
 }
 
 int
